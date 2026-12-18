@@ -3,7 +3,7 @@ name: Build podcast
 on:
   push:
     branches: [main]
-    paths: ["articles/**", "scripts/**", ".github/workflows/podcast.yml", "cover.png"]
+    paths: ["articles/**", "scripts/**", "web/**", ".github/workflows/podcast.yml", "cover.png"]
   workflow_dispatch:
   schedule:
     - cron: "30 0 * * *"   # 09:30 JST, in case a push was missed

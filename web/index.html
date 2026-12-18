@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>每日托福阅读</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="托福阅读">
+<link rel="apple-touch-icon" href="cover.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Noto+Sans+SC:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0f1a30);--ink:light-dark(#13213b,#eef0f5);--soft:light-dark(#5a6680,#a9b3c8);
+--band:#2b4a80;--bandink:#ffffff;--panel:light-dark(#eef2f9,#18243f);--line:light-dark(#d5dcea,#2c3a5c);
+--hi:light-dark(#fde8b8,#5a4314);--hiink:light-dark(#3b2a05,#fff3d6);--acc:#e0a94a;--btn:light-dark(#2b4a80,#6f9ce8);--btnink:light-dark(#fff,#0f1a30)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans SC",-apple-system,"PingFang SC",sans-serif;overflow-x:clip;padding-bottom:200px}
+header{background:var(--band);color:var(--bandink);padding:calc(20px + env(safe-area-inset-top)) 16px 20px}
+.wrap{max-width:760px;margin:0 auto}
+header .meta{font-size:13px;opacity:.85}
+header h1{margin:6px 0 0;font-size:clamp(22px,5vw,32px);line-height:1.25;font-weight:700}
+.days{display:flex;gap:8px;overflow-x:auto;padding:14px 16px;scroll-snap-type:x mandatory;border-bottom:1px solid var(--line)}
+.days button{flex:none;scroll-snap-align:start;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;min-height:40px;cursor:pointer}
+.days button[aria-pressed=true]{background:var(--btn);color:var(--btnink);border-color:transparent}
+main{padding:18px 16px}
+#status{color:var(--soft);font-size:14px;margin:0 0 12px}
+#status:empty{display:none}
+article{font-family:"Source Serif 4",Georgia,serif;font-size:19px;line-height:1.85;transition:filter .2s}
+article p{margin:0 0 18px}
+article.blind{filter:blur(7px);user-select:none}
+.s{cursor:pointer;border-radius:4px}
+.s.on{background:var(--hi);color:var(--hiink);box-shadow:0 0 0 3px var(--hi)}
+details{margin:18px 0;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+.txt{white-space:pre-line;line-height:1.9}
+.sub{font-size:14px;color:var(--soft)}
+.sub code{overflow-wrap:anywhere;font-size:13px;background:var(--panel);padding:2px 6px;border-radius:6px;display:inline-block;margin:4px 0}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:10px 16px calc(12px + env(safe-area-inset-bottom));z-index:5}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.row+.row{margin-top:10px}
+button{font:inherit;cursor:pointer}
+.b{min-width:44px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:15px;padding:0 12px}
+.play{background:var(--btn);color:var(--btnink);border:0;min-width:96px;font-weight:700;font-size:16px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:var(--bg);color:var(--ink);min-height:44px;padding:0 12px;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--btn);color:var(--btnink);font-weight:600}
+.seg button:disabled{opacity:.4}
+.tog[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.time{font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums;flex:none}
+input[type=range]{flex:1;accent-color:var(--acc);min-height:32px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="meta" id="meta">每日托福阅读</div><h1 id="title">正在加载…</h1></div></header>
+<nav class="days" id="days" aria-label="日期"></nav>
+<main class="wrap">
+  <p id="status"></p>
+  <article id="art"></article>
+  <details id="dTrans"><summary>中文译文</summary><div class="txt" id="trans"></div></details>
+  <details id="dVocab"><summary>词汇讲解</summary><div class="txt" id="vocab"></div></details>
+  <details id="dGram"><summary>语法讲解</summary><div class="txt" id="gram"></div></details>
+  <details><summary>在「播客」App 里订阅</summary><div class="sub">
+    <p>iPhone「播客」App → 资料库 → 右上角 ⋯ →「通过 URL 关注节目」，粘贴下面的地址。每天早上新一集会自动下载，锁屏也能听。</p>
+    <p>美音：<br><code id="fUS"></code></p><p>英音：<br><code id="fGB"></code></p>
+    <p>想像 App 一样打开这个页面：在 Safari 里点分享 →「添加到主屏幕」。</p>
+  </div></details>
+</main>
+<div class="bar"><div class="wrap">
+  <div class="row"><span class="time" id="cur">0:00</span><input type="range" id="seek" min="0" max="100" step="0.1" value="0" aria-label="进度"><span class="time" id="dur">0:00</span></div>
+  <div class="row">
+    <button class="b" id="prev" aria-label="上一句">⏮</button>
+    <button class="b play" id="play">▶ 播放</button>
+    <button class="b" id="next" aria-label="下一句">⏭</button>
+    <span class="seg" role="group" aria-label="口音"><button id="accUS" aria-pressed="true">美音</button><button id="accGB" aria-pressed="false">英音</button></span>
+  </div>
+  <div class="row">
+    <span class="seg" role="group" aria-label="语速" id="rates"></span>
+    <button class="b tog" id="blind" aria-pressed="false">盲听</button>
+  </div>
+</div></div>
+<audio id="au" preload="metadata" playsinline></audio>
+<script>
+{
+const $=id=>document.getElementById(id), au=$('au');
+const base=location.href.replace(/[#?].*$/,'').replace(/index\.html$/,'');
+const st={acc:'us',rate:1,blind:false,list:[],day:null,sents:[],idx:-1};
+try{Object.assign(st,JSON.parse(localStorage.getItem('toeflPod')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('toeflPod',JSON.stringify({acc:st.acc,rate:st.rate,blind:st.blind}))}catch(e){}};
+const fmt=t=>isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00';
+const RATES=[0.8,0.9,1,1.1,1.25];
+$('fUS').textContent=base+'feed-us.xml';$('fGB').textContent=base+'feed-gb.xml';
+$('rates').innerHTML=RATES.map(r=>`<button data-r="${r}">${r}×</button>`).join('');
+
+function ui(){
+  $('accUS').setAttribute('aria-pressed',st.acc==='us');$('accGB').setAttribute('aria-pressed',st.acc==='gb');
+  const a=st.day?.audio||{};$('accUS').disabled=!a.us;$('accGB').disabled=!a.gb;
+  document.querySelectorAll('#rates button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.r===st.rate));
+  $('blind').setAttribute('aria-pressed',st.blind);$('art').classList.toggle('blind',st.blind);
+  $('play').textContent=au.paused?'▶ 播放':'⏸ 暂停';
+}
+function setText(id,txt,box){$(id).textContent=txt;$(box).hidden=!txt}
+
+function render(){
+  const d=st.day, a=d.audio[st.acc]||d.audio.us||d.audio.gb;
+  if(!d.audio[st.acc])st.acc=d.audio.us?'us':'gb';
+  $('meta').textContent=[d.category,d.date].filter(Boolean).join(' · ');
+  $('title').textContent=d.title;document.title=d.title+' · 每日托福阅读';
+  const art=$('art');art.textContent='';st.sents=[];
+  a.paras.forEach(cues=>{const p=document.createElement('p');
+    cues.forEach(c=>{const s=document.createElement('span');s.className='s';s.dataset.i=st.sents.length;s.textContent=c.t;p.append(s,' ');st.sents.push({...c,el:s})});
+    art.append(p)});
+  setText('trans',d.trans,'dTrans');setText('vocab',d.vocab,'dVocab');setText('gram',d.grammar,'dGram');
+  st.idx=-1;
+  au.src=a.src;au.playbackRate=st.rate;au.defaultPlaybackRate=st.rate;
+  if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:d.title,artist:'每日托福阅读 · '+(st.acc==='us'?'美音':'英音'),album:d.date,artwork:[{src:base+'cover.png',sizes:'1400x1400',type:'image/png'}]});
+  document.querySelectorAll('#days button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===d.date));
+  ui();
+}
+async function openDay(date){
+  $('status').textContent='正在加载…';
+  try{const r=await fetch('data/'+date+'.json',{cache:'no-cache'});if(!r.ok)throw 0;st.day=await r.json();$('status').textContent='';
+    au.pause();render();if(location.hash!=='#'+date)history.replaceState(null,'','#'+date);}
+  catch(e){$('status').textContent='这一天的内容没能加载，请稍后再试。'}
+}
+async function init(){
+  try{const r=await fetch('data/index.json',{cache:'no-cache'});st.list=await r.json()}catch(e){$('status').textContent='没能加载文章列表，请检查网络后刷新。';return}
+  if(!st.list.length){$('title').textContent='还没有文章';return}
+  $('days').innerHTML=st.list.map(x=>`<button data-d="${x.date}">${x.date.slice(5).replace('-','/')}</button>`).join('');
+  const h=location.hash.slice(1);openDay(st.list.some(x=>x.date===h)?h:st.list[0].date);
+}
+function mark(){
+  const t=au.currentTime;let i=-1;
+  for(let k=0;k<st.sents.length;k++){if(st.sents[k].s<=t+0.05)i=k;else break}
+  if(i>=0&&t>st.sents[i].e+0.6&&i===st.sents.length-1)i=-1;
+  if(i!==st.idx){st.sents[st.idx]?.el.classList.remove('on');st.idx=i;const s=st.sents[i];
+    if(s){s.el.classList.add('on');const r=s.el.getBoundingClientRect();if(r.top<80||r.bottom>innerHeight-210)s.el.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}}
+  $('cur').textContent=fmt(t);if(isFinite(au.duration)){$('seek').max=au.duration;if(!seeking)$('seek').value=t}
+}
+let seeking=false;
+function go(i,play=true){const s=st.sents[Math.max(0,Math.min(i,st.sents.length-1))];if(!s)return;au.currentTime=s.s;mark();if(play)au.play().catch(()=>{})}
+
+$('days').addEventListener('click',e=>{const b=e.target.closest('button');if(b)openDay(b.dataset.d)});
+$('art').addEventListener('click',e=>{const s=e.target.closest('.s');if(s&&!st.blind)go(+s.dataset.i)});
+$('play').addEventListener('click',()=>{if(au.paused){if(au.ended)au.currentTime=0;au.play().catch(()=>{$('status').textContent='没能播放，请再点一次。'})}else au.pause()});
+$('prev').addEventListener('click',()=>{const cur=st.sents[st.idx];go(cur&&au.currentTime-cur.s>1.5?st.idx:st.idx-1,!au.paused)});
+$('next').addEventListener('click',()=>go(st.idx+1,!au.paused));
+for(const k of['us','gb'])$('acc'+k.toUpperCase()).addEventListener('click',()=>{
+  if(st.acc===k||!st.day?.audio[k])return;const i=Math.max(st.idx,0),was=!au.paused,t=au.currentTime;st.acc=k;save();render();
+  au.addEventListener('loadedmetadata',()=>{if(t>0.5)go(i,was)},{once:true})});
+$('rates').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.rate=+b.dataset.r;au.playbackRate=st.rate;au.defaultPlaybackRate=st.rate;save();ui()});
+$('blind').addEventListener('click',()=>{st.blind=!st.blind;save();ui()});
+$('seek').addEventListener('input',()=>{seeking=true;$('cur').textContent=fmt(+$('seek').value)});
+$('seek').addEventListener('change',()=>{au.currentTime=+$('seek').value;seeking=false;mark()});
+au.addEventListener('timeupdate',mark);
+au.addEventListener('loadedmetadata',()=>{$('dur').textContent=fmt(au.duration);au.playbackRate=st.rate});
+for(const ev of['play','pause','ended'])au.addEventListener(ev,ui);
+au.addEventListener('error',()=>{$('status').textContent='音频没能加载，请稍后刷新再试。'});
+if('mediaSession' in navigator){const ms=navigator.mediaSession;
+  ms.setActionHandler('previoustrack',()=>go(st.idx-1));ms.setActionHandler('nexttrack',()=>go(st.idx+1));
+  try{ms.setActionHandler('seekbackward',()=>{au.currentTime=Math.max(0,au.currentTime-10)});ms.setActionHandler('seekforward',()=>{au.currentTime+=10})}catch(e){}}
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h&&h!==st.day?.date&&st.list.some(x=>x.date===h))openDay(h)});
+ui();init();
+}
+</script>
+</body>
+</html>

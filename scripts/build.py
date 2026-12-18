@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Turn articles/*.md into MP3s (release assets) and two podcast feeds (site/)."""
+"""Turn articles/*.md into MP3s + sentence timings, a reading page and two podcast feeds (site/)."""
 import datetime as dt
 import html
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import tempfile
@@ -20,6 +21,7 @@ VOICES = {
     "gb": ("en-GB-SoniaNeural", "英音", "en-gb"),
 }
 JST = dt.timezone(dt.timedelta(hours=9))
+INTRO = "TOEFL reading for {}."
 
 
 def sh(*args, check=True):
@@ -27,24 +29,79 @@ def sh(*args, check=True):
 
 
 def release_assets():
-    r = sh("gh", "release", "view", RELEASE, "--repo", REPO, "--json", "assets", check=False)
+    r = sh("gh", "api", f"repos/{REPO}/releases/tags/{RELEASE}", check=False)
     if r.returncode != 0:
         sh("gh", "release", "create", RELEASE, "--repo", REPO, "--title", "Audio",
-           "--notes", "MP3 files for the podcast feeds.")
+           "--notes", "MP3 files and timings for the podcast.")
         return {}
     return {a["name"]: a for a in json.loads(r.stdout)["assets"]}
 
 
+def download(asset, dest):
+    with open(dest, "wb") as f:
+        subprocess.run(["gh", "api", "-H", "Accept: application/octet-stream",
+                        f"repos/{REPO}/releases/assets/{asset['id']}"], stdout=f, check=True)
+
+
 def parse(path):
-    lines = path.read_text(encoding="utf-8").splitlines()
+    """# title / category / passage / ## 参考译文 / ## 词汇讲解 / ## 语法讲解"""
+    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    lines = text.split("\n")
     title = lines[0].lstrip("# ").strip()
     category = lines[1].strip() if len(lines) > 1 else ""
-    body = "\n".join(lines[2:]).strip()
-    return title, category, body
+    rest = "\n".join(lines[2:])
+    parts = re.split(r"^##\s+(.+?)\s*$", rest, flags=re.M)
+    body = parts[0].strip()
+    sections = {parts[i].strip(): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
+    paras = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", body) if p.strip()]
+    return {"title": title, "category": category, "paras": paras, "sections": sections}
 
 
 def spoken_date(d):
     return d.strftime("%B ") + str(d.day) + d.strftime(", %Y")
+
+
+def srt_cues(srt):
+    cues = []
+    for block in re.split(r"\n\s*\n", srt.strip()):
+        ls = block.strip().split("\n")
+        if len(ls) < 3:
+            continue
+        m = re.match(r"(\S+)\s*-->\s*(\S+)", ls[1])
+        if not m:
+            continue
+
+        def sec(t):
+            h, mi, s = t.replace(",", ".").split(":")
+            return int(h) * 3600 + int(mi) * 60 + float(s)
+
+        cues.append({"s": round(sec(m[1]), 2), "e": round(sec(m[2]), 2), "t": " ".join(ls[2:]).strip()})
+    return cues
+
+
+norm = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def to_paras(cues, paras):
+    """Assign each sentence cue to a paragraph, in order. Skips the spoken intro."""
+    rem = [norm(p) for p in paras]
+    out = [[] for _ in paras]
+    p = 0
+    for c in cues:
+        n = norm(c["t"])
+        if not n:
+            continue
+        if n.startswith("toeflreadingfor") and not any(out):
+            continue
+        while p < len(rem) - 1 and len(rem[p]) < 3:
+            p += 1
+        if not rem[p].startswith(n[:12]) and p < len(rem) - 1 and rem[p + 1].startswith(n[:12]):
+            p += 1
+        i = rem[p].find(n)
+        if i >= 0:
+            rem[p] = rem[p][i + len(n):]
+        out[p].append(c)
+    return out
 
 
 def main():
@@ -56,43 +113,69 @@ def main():
         except ValueError:
             continue
         if (today - d).days <= KEEP_DAYS:
-            articles.append((d, *parse(p)))
+            articles.append((d, parse(p)))
 
     assets = release_assets()
     tmp = pathlib.Path(tempfile.mkdtemp())
-    for d, title, category, body in articles:
+    for d, a in articles:
         for key, (voice, _, _) in VOICES.items():
-            name = f"{d.isoformat()}-{key}.mp3"
-            if name in assets:
+            base = f"{d.isoformat()}-{key}"
+            if f"{base}.mp3" in assets and f"{base}.srt" in assets:
                 continue
-            txt = tmp / f"{name}.txt"
-            txt.write_text(f"TOEFL reading for {spoken_date(d)}.\n\n{body}\n", encoding="utf-8")
-            out = tmp / name
-            sh("edge-tts", "--voice", voice, "--file", str(txt), "--write-media", str(out))
-            sh("gh", "release", "upload", RELEASE, str(out), "--repo", REPO, "--clobber")
-            print("made", name, out.stat().st_size)
+            txt = tmp / f"{base}.txt"
+            txt.write_text(INTRO.format(spoken_date(d)) + "\n\n" + "\n\n".join(a["paras"]) + "\n", encoding="utf-8")
+            sh("edge-tts", "--voice", voice, "--file", str(txt),
+               "--write-media", str(tmp / f"{base}.mp3"), "--write-subtitles", str(tmp / f"{base}.srt"))
+            for ext in ("mp3", "srt"):
+                sh("gh", "release", "upload", RELEASE, str(tmp / f"{base}.{ext}"), "--repo", REPO, "--clobber")
+            print("made", base)
     assets = release_assets()
 
     site = ROOT / "site"
     shutil.rmtree(site, ignore_errors=True)
-    site.mkdir()
+    (site / "audio").mkdir(parents=True)
+    (site / "data").mkdir()
     shutil.copy(ROOT / "cover.png", site / "cover.png")
+    shutil.copy(ROOT / "web" / "index.html", site / "index.html")
+    (site / ".nojekyll").write_text("")
+
+    index = []
+    for d, a in sorted(articles, key=lambda x: x[0], reverse=True):
+        day = {"date": d.isoformat(), "title": a["title"], "category": a["category"],
+               "trans": a["sections"].get("参考译文", ""), "vocab": a["sections"].get("词汇讲解", ""),
+               "grammar": a["sections"].get("语法讲解", ""), "audio": {}}
+        for key in VOICES:
+            base = f"{d.isoformat()}-{key}"
+            if f"{base}.mp3" not in assets or f"{base}.srt" not in assets:
+                continue
+            download(assets[f"{base}.mp3"], site / "audio" / f"{base}.mp3")
+            download(assets[f"{base}.srt"], tmp / f"{base}.srt")
+            cues = srt_cues((tmp / f"{base}.srt").read_text(encoding="utf-8"))
+            day["audio"][key] = {"src": f"audio/{base}.mp3", "size": assets[f"{base}.mp3"]["size"],
+                                 "paras": to_paras(cues, a["paras"])}
+        if not day["audio"]:
+            continue
+        (site / "data" / f"{d.isoformat()}.json").write_text(json.dumps(day, ensure_ascii=False), encoding="utf-8")
+        index.append({"date": day["date"], "title": day["title"], "category": day["category"]})
+    (site / "data" / "index.json").write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
+
     for key, (voice, label, lang) in VOICES.items():
         items = []
-        for d, title, category, body in sorted(articles, reverse=True):
-            name = f"{d.isoformat()}-{key}.mp3"
-            a = assets.get(name)
-            if not a:
+        for e in index:
+            day = json.loads((site / "data" / f"{e['date']}.json").read_text(encoding="utf-8"))
+            au = day["audio"].get(key)
+            if not au:
                 continue
-            url = f"https://github.com/{REPO}/releases/download/{RELEASE}/{name}"
+            d = dt.date.fromisoformat(e["date"])
             pub = dt.datetime.combine(d, dt.time(8, 0), JST).strftime("%a, %d %b %Y %H:%M:%S %z")
-            first = body.split("\n\n")[0]
+            first = " ".join(c["t"] for c in (au["paras"][0] if au["paras"] else []))
             items.append(f"""    <item>
-      <title>{html.escape(d.strftime('%m/%d') + ' · ' + title)}</title>
-      <description>{html.escape(category + chr(10) + chr(10) + first)}</description>
+      <title>{html.escape(d.strftime('%m/%d') + ' · ' + e['title'])}</title>
+      <description>{html.escape(e['category'] + chr(10) + chr(10) + first + chr(10) + chr(10) + '原文和译文：' + SITE_URL + '/#' + e['date'])}</description>
+      <link>{SITE_URL}/#{e['date']}</link>
       <pubDate>{pub}</pubDate>
-      <guid isPermaLink="false">{name}</guid>
-      <enclosure url="{url}" length="{a['size']}" type="audio/mpeg"/>
+      <guid isPermaLink="false">{e['date']}-{key}.mp3</guid>
+      <enclosure url="{SITE_URL}/{au['src']}" length="{au['size']}" type="audio/mpeg"/>
       <itunes:episodeType>full</itunes:episodeType>
     </item>""")
         feed = f"""<?xml version="1.0" encoding="UTF-8"?>
@@ -101,7 +184,7 @@ def main():
     <title>每日托福阅读 · {label}</title>
     <link>{SITE_URL}/</link>
     <language>{lang}</language>
-    <description>每天一篇托福难度的英文文章朗读（{label}）。</description>
+    <description>每天一篇托福难度的英文文章朗读（{label}）。原文和译文：{SITE_URL}/</description>
     <itunes:author>每日托福阅读</itunes:author>
     <itunes:image href="{SITE_URL}/cover.png"/>
     <itunes:explicit>false</itunes:explicit>
@@ -112,16 +195,6 @@ def main():
 </rss>
 """
         (site / f"feed-{key}.xml").write_text(feed, encoding="utf-8")
-
-    (site / "index.html").write_text(f"""<!doctype html><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>每日托福阅读</title>
-<body style="font-family:-apple-system,sans-serif;max-width:560px;margin:40px auto;padding:0 20px;line-height:1.6">
-<h1>每日托福阅读</h1><p>在 iPhone「播客」App 里：资料库 → 右上角 ⋯ → 「通过 URL 关注节目」，粘贴下面的地址。</p>
-<p><b>美音：</b><br><code>{SITE_URL}/feed-us.xml</code></p>
-<p><b>英音：</b><br><code>{SITE_URL}/feed-gb.xml</code></p>
-<p>共 {len(articles)} 天的文章。</p></body>
-""", encoding="utf-8")
-    (site / ".nojekyll").write_text("")
 
 
 if __name__ == "__main__":
