@@ -2,7 +2,7 @@ name: Build podcast
 
 on:
   push:
-    branches: [main]
+    branches: [main, "claude/**", "toefl/**"]
     paths: ["articles/**", "scripts/**", "web/**", ".github/workflows/podcast.yml", "cover.png"]
   workflow_dispatch:
   schedule:
@@ -12,13 +12,39 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  actions: write
 
 concurrency:
-  group: podcast
+  group: podcast-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  # A daily article pushed to a side branch: copy it into main, then build from main.
+  merge:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          BR="${GITHUB_REF#refs/heads/}"
+          git fetch origin "$BR"
+          git checkout "origin/$BR" -- articles
+          if ! git diff --cached --quiet; then
+            git commit -m "Add articles from $BR"
+            git push origin HEAD:main
+          fi
+          git push origin --delete "$BR" || true
+          gh workflow run podcast.yml --ref main --repo "$GITHUB_REPOSITORY"
+
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
